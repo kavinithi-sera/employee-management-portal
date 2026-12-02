@@ -1,103 +1,374 @@
-import { Injectable, computed, signal } from '@angular/core';
-import { Observable, of, throwError } from 'rxjs';
-import { delay } from 'rxjs/operators';
-import { LoginRequest } from '../models/login-request.model';
-import { AuthResponse } from '../models/auth-response.model';
+import {
+  Injectable,
+  computed,
+  signal
+} from '@angular/core';
+
+import {
+  HttpClient
+} from '@angular/common/http';
+
+import {
+  Observable,
+  catchError,
+  finalize,
+  map,
+  of,
+  shareReplay,
+  tap
+} from 'rxjs';
+
+import {
+  AuthResponse
+} from '../models/auth-response.model';
+
+import {
+  LoginRequest
+} from '../models/login-request.model';
+
+import {
+  User
+} from '../models/user.model';
+
+import {
+  skipAuthContext
+} from '../auth-context';
+
 
 @Injectable({
   providedIn: 'root'
 })
 export class AuthService {
 
-  private readonly tokenKey = 'ems_access_token';
+  private readonly authUrl =
+    '/api/auth';
 
-  private readonly userNameKey = 'ems_user_name';
 
-  private token = signal<string | null>(
-    localStorage.getItem(this.tokenKey)
-  );
+  // --------------------------------------------------
+  // ACCESS TOKEN
+  // --------------------------------------------------
 
-  userName = signal<string>(
-    localStorage.getItem(this.userNameKey) ?? ''
-  );
+  /*
+   * Access token is stored only in Angular memory.
+   *
+   * We are no longer storing the JWT in localStorage.
+   */
+  private readonly token =
+    signal<string | null>(null);
 
-  isLoggedIn = computed(
-    () => this.token() !== null
-  );
 
-  displayName = computed(() => {
-    const name = this.userName().trim();
-    if (!name) {
-      return '';
-    }
-    return name.split(' ')[0];
-  });
+  // --------------------------------------------------
+  // CURRENT USER
+  // --------------------------------------------------
+
+  private readonly currentUserSignal =
+    signal<User | null>(null);
+
+
+  readonly currentUser =
+    this.currentUserSignal.asReadonly();
+
+
+  // --------------------------------------------------
+  // LOGIN STATE
+  // --------------------------------------------------
+
+  readonly isLoggedIn =
+    computed(
+      () => this.token() !== null
+    );
+
+
+  readonly isAdmin =
+    computed(
+      () =>
+        this.currentUserSignal()?.role ===
+        'Admin'
+    );
+
+
+  // --------------------------------------------------
+  // DISPLAY NAME
+  // --------------------------------------------------
+
+  readonly displayName =
+    computed(() => {
+
+      const name =
+        this.currentUserSignal()?.name ?? '';
+
+      if (!name.trim()) {
+        return '';
+      }
+
+      return name
+        .trim()
+        .split(' ')[0];
+    });
+
+
+  // --------------------------------------------------
+  // REFRESH REQUEST
+  // --------------------------------------------------
+
+  /*
+   * Holds an active refresh request.
+   *
+   * This prevents multiple simultaneous 401 responses
+   * from creating multiple refresh calls.
+   */
+  private refreshRequest$:
+    Observable<AuthResponse> | null = null;
+
+
+  constructor(
+    private http: HttpClient
+  ) {}
+
+
+  // --------------------------------------------------
+  // LOGIN
+  // --------------------------------------------------
 
   login(
     credentials: LoginRequest
   ): Observable<AuthResponse> {
 
-    const validEmail = 'admin@ems.com';
-    const validPassword = 'Admin@123';
+    return this.http.post<AuthResponse>(
+      `${this.authUrl}/login`,
+      credentials,
+      {
+        /*
+         * Allows the browser to receive/send
+         * the HttpOnly refresh-token cookie.
+         */
+        withCredentials: true,
 
-    if (
-      credentials.email !== validEmail ||
-      credentials.password !== validPassword
-    ) {
+        /*
+         * Login must not trigger automatic refresh.
+         */
+        context: skipAuthContext()
+      }
+    ).pipe(
 
-      return throwError(
-        () => new Error(
-          'Invalid email or password.'
-        )
-      );
+      tap(response => {
+        this.saveSession(response);
+      })
 
-    }
-
-    const response: AuthResponse = {
-      accessToken: 'mock-ems-access-token',
-      userName: 'EMS Administrator'
-    };
-
-    return of(response).pipe(
-      delay(700)
     );
   }
 
-  saveSession(
+
+  // --------------------------------------------------
+  // SAVE SESSION
+  // --------------------------------------------------
+
+  private saveSession(
     response: AuthResponse
   ): void {
 
-    localStorage.setItem(
-      this.tokenKey,
+    this.token.set(
       response.accessToken
     );
 
-    localStorage.setItem(
-      this.userNameKey,
-      response.userName
+    this.currentUserSignal.set(
+      response.user
     );
-
-    this.token.set(response.accessToken);
-
-    this.userName.set(response.userName);
   }
 
+
+  // --------------------------------------------------
+  // GET TOKEN
+  // --------------------------------------------------
+
+  /*
+   * Keep this method because your existing
+   * interceptor probably already calls getToken().
+   */
   getToken(): string | null {
+
     return this.token();
   }
 
-  logout(): void {
 
-    localStorage.removeItem(
-      this.tokenKey
-    );
+  /*
+   * New clearer method.
+   *
+   * We can use this later without breaking
+   * existing getToken() calls.
+   */
+  getAccessToken(): string | null {
 
-    localStorage.removeItem(
-      this.userNameKey
+    return this.token();
+  }
+
+
+  // --------------------------------------------------
+  // REFRESH TOKEN
+  // --------------------------------------------------
+
+  refreshToken():
+    Observable<AuthResponse> {
+
+    /*
+     * If refresh is already happening,
+     * reuse the same request.
+     */
+    if (this.refreshRequest$) {
+
+      return this.refreshRequest$;
+    }
+
+
+    const request$ =
+      this.http.post<AuthResponse>(
+        `${this.authUrl}/refresh`,
+        {},
+        {
+          withCredentials: true,
+
+          /*
+           * The refresh request itself must not
+           * cause another refresh.
+           */
+          context: skipAuthContext()
+        }
+      ).pipe(
+
+        tap(response => {
+
+          this.saveSession(response);
+
+        }),
+
+
+        /*
+         * When the HTTP request finishes,
+         * allow a future refresh request.
+         */
+        finalize(() => {
+
+          this.refreshRequest$ = null;
+
+        }),
+
+
+        /*
+         * If several API requests receive 401
+         * simultaneously, they share this response.
+         */
+        shareReplay({
+          bufferSize: 1,
+          refCount: false
+        })
+
+      );
+
+
+    this.refreshRequest$ =
+      request$;
+
+
+    return request$;
+  }
+
+
+  // --------------------------------------------------
+  // RESTORE SESSION
+  // --------------------------------------------------
+
+  /*
+   * Called when Angular starts.
+   *
+   * Example:
+   *
+   * User logged in
+   *      ↓
+   * presses F5
+   *      ↓
+   * Angular memory disappears
+   *      ↓
+   * refresh cookie still exists
+   *      ↓
+   * obtain new access token
+   */
+  restoreSession():
+    Observable<boolean> {
+
+    return this.refreshToken().pipe(
+
+      map(() => true),
+
+      catchError(() => {
+
+        this.clearSession();
+
+        return of(false);
+
+      })
+
     );
+  }
+
+
+  // --------------------------------------------------
+  // LOGOUT
+  // --------------------------------------------------
+
+  logout(): Observable<void> {
+
+    return this.http.post<void>(
+      `${this.authUrl}/logout`,
+      {},
+      {
+        withCredentials: true,
+
+        context: skipAuthContext()
+      }
+    ).pipe(
+
+      /*
+       * Clear Angular authentication state
+       * even if the server logout fails.
+       */
+      finalize(() => {
+
+        this.clearSession();
+
+      })
+
+    );
+  }
+
+
+  // --------------------------------------------------
+  // FORCE LOGOUT
+  // --------------------------------------------------
+
+  /*
+   * Used by the interceptor when refresh fails.
+   */
+  forceLogout(): void {
+
+    this.clearSession();
+  }
+
+
+  // --------------------------------------------------
+  // CLEAR SESSION
+  // --------------------------------------------------
+
+  private clearSession(): void {
 
     this.token.set(null);
 
-    this.userName.set('');
+    this.currentUserSignal.set(null);
   }
+
+  getProfile(): Observable<User> {
+    return this.http.get<User>(
+      `${this.authUrl}/profile`
+    );
+  }
+
 }

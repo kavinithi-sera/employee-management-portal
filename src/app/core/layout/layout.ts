@@ -30,10 +30,40 @@ export class Layout {
   ) {}
 
   logout(): void {
-    this.authService.logout();
-    this.router.navigate([
-      '/login'
-    ]);
+
+    this.authService
+      .logout()
+      .subscribe({
+
+        next: () => {
+
+          void this.router.navigate([
+            '/login'
+          ]);
+
+        },
+
+        error: (error) => {
+
+          console.error(
+            'Logout failed:',
+            error
+          );
+
+          /*
+          * AuthService uses finalize(),
+          * so the local session is already
+          * cleared even if the backend
+          * logout request fails.
+          */
+          void this.router.navigate([
+            '/login'
+          ]);
+
+        }
+
+      });
+
   }
 
 }
