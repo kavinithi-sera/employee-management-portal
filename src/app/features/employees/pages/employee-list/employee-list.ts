@@ -2,7 +2,8 @@ import {
   Component,
   OnInit,
   ViewChild,
-  signal
+  signal,
+  inject
 } from '@angular/core';
 
 import { Employee } from '../../models/employee.model';
@@ -35,6 +36,10 @@ import { finalize } from 'rxjs';
 import { CurrencyPipe } from '@angular/common';
 import { MatChipsModule } from '@angular/material/chips';
 
+import { AuthService } from '../../../auth/services/auth';
+
+
+
 @Component({
   selector: 'app-employee-list',
   imports: [
@@ -62,6 +67,9 @@ export class EmployeeList implements OnInit {
   employees = signal<Employee[]>([]);
   errorMessage = signal('');
   isLoading = signal(false);
+
+  readonly authService = inject(AuthService);
+
 
   displayedColumns: string[] = [
     'employeeCode',

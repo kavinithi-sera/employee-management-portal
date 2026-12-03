@@ -22,6 +22,10 @@ const ACCESS_TOKEN_SECRET =
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET;
 
+const JSON_SERVER_URL =
+  process.env.JSON_SERVER_URL ||
+  'http://localhost:3000';
+
 
 /*
  * Stop startup if JWT secrets are missing.
@@ -805,6 +809,35 @@ function authenticateAccessToken(
 
 }
 
+function requireAdmin(
+  request,
+  response,
+  next
+) {
+
+  /*
+   * authenticateAccessToken() already
+   * placed the JWT payload here:
+   *
+   * request.user
+   */
+
+  if (
+    request.user.role !== 'Admin'
+  ) {
+
+    return response
+      .status(403)
+      .json({
+        message:
+          'Admin permission is required.'
+      });
+
+  }
+
+  next();
+}
+
 
 /*
  * =====================================================
@@ -850,5 +883,658 @@ app.listen(
 
     );
 
+  }
+);
+
+app.delete(
+  '/api/auth/admin-test',
+
+  authenticateAccessToken,
+
+  requireAdmin,
+
+  (request, response) => {
+
+    return response
+      .status(200)
+      .json({
+        message:
+          'Admin authorization successful.'
+      });
+
+  }
+);
+
+async function forwardJsonResponse(
+  upstreamResponse,
+  response
+) {
+
+  const responseText =
+    await upstreamResponse.text();
+
+  if (!responseText) {
+
+    return response
+      .status(upstreamResponse.status)
+      .send();
+
+  }
+
+  try {
+
+    const responseBody =
+      JSON.parse(responseText);
+
+    return response
+      .status(upstreamResponse.status)
+      .json(responseBody);
+
+  } catch {
+
+    return response
+      .status(upstreamResponse.status)
+      .send(responseText);
+
+  }
+}
+
+function validateEmployee(employee) {
+
+  const requiredFields = [
+    'employeeCode',
+    'name',
+    'email',
+    'phone',
+    'departmentId',
+    'designation',
+    'salary',
+    'joiningDate',
+    'active'
+  ];
+
+
+  const missingFields =
+    requiredFields.filter(
+      field =>
+        employee[field] === undefined ||
+        employee[field] === null ||
+        employee[field] === ''
+    );
+
+
+  if (missingFields.length > 0) {
+
+    return {
+      valid: false,
+
+      message:
+        `Missing fields: ${missingFields.join(', ')}`
+    };
+  }
+
+
+  if (
+    typeof employee.salary !== 'number' ||
+    employee.salary < 0
+  ) {
+
+    return {
+      valid: false,
+
+      message:
+        'Salary must be a non-negative number.'
+    };
+  }
+
+
+  if (
+    typeof employee.active !== 'boolean'
+  ) {
+
+    return {
+      valid: false,
+
+      message:
+        'Active must be a boolean value.'
+    };
+  }
+
+
+  return {
+    valid: true
+  };
+}
+
+app.get(
+  '/api/employees',
+
+  authenticateAccessToken,
+
+  async (
+    request,
+    response
+  ) => {
+
+    try {
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/employees`
+        );
+
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to load employees:',
+        error
+      );
+
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Employee data service is unavailable.'
+        });
+
+    }
+  }
+);
+
+app.get(
+  '/api/employees/:id',
+
+  authenticateAccessToken,
+
+  async (
+    request,
+    response
+  ) => {
+
+    try {
+
+      const employeeId =
+        encodeURIComponent(
+          request.params.id
+        );
+
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/employees/${employeeId}`
+        );
+
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to load employee:',
+        error
+      );
+
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Employee data service is unavailable.'
+        });
+
+    }
+  }
+);
+
+app.post(
+  '/api/employees',
+
+  authenticateAccessToken,
+
+  requireAdmin,
+
+  async (
+    request,
+    response
+  ) => {
+
+    const validation =
+      validateEmployee(request.body);
+
+
+    if (!validation.valid) {
+
+      return response
+        .status(400)
+        .json({
+          message:
+            validation.message
+        });
+
+    }
+
+
+    try {
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/employees`,
+          {
+            method: 'POST',
+
+            headers: {
+              'Content-Type':
+                'application/json'
+            },
+
+            body: JSON.stringify(
+              request.body
+            )
+          }
+        );
+
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to add employee:',
+        error
+      );
+
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Employee data service is unavailable.'
+        });
+
+    }
+  }
+);
+
+app.put(
+  '/api/employees/:id',
+
+  authenticateAccessToken,
+
+  requireAdmin,
+
+  async (
+    request,
+    response
+  ) => {
+
+    const validation =
+      validateEmployee(request.body);
+
+
+    if (!validation.valid) {
+
+      return response
+        .status(400)
+        .json({
+          message:
+            validation.message
+        });
+
+    }
+
+
+    try {
+
+      const employeeId =
+        encodeURIComponent(
+          request.params.id
+        );
+
+
+      const employee = {
+        ...request.body,
+
+        id: request.params.id
+      };
+
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/employees/${employeeId}`,
+          {
+            method: 'PUT',
+
+            headers: {
+              'Content-Type':
+                'application/json'
+            },
+
+            body: JSON.stringify(
+              employee
+            )
+          }
+        );
+
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to update employee:',
+        error
+      );
+
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Employee data service is unavailable.'
+        });
+
+    }
+  }
+);
+
+app.delete(
+  '/api/employees/:id',
+
+  authenticateAccessToken,
+
+  requireAdmin,
+
+  async (
+    request,
+    response
+  ) => {
+
+    try {
+
+      const employeeId =
+        encodeURIComponent(
+          request.params.id
+        );
+
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/employees/${employeeId}`,
+          {
+            method: 'DELETE'
+          }
+        );
+
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to delete employee:',
+        error
+      );
+
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Employee data service is unavailable.'
+        });
+
+    }
+  }
+);
+
+app.get(
+  '/api/departments',
+
+  authenticateAccessToken,
+
+  async (request, response) => {
+
+    try {
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/departments`
+        );
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to load departments:',
+        error
+      );
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Department data service is unavailable.'
+        });
+    }
+  }
+);
+
+app.get(
+  '/api/departments/:id',
+
+  authenticateAccessToken,
+
+  async (request, response) => {
+
+    try {
+
+      const departmentId =
+        encodeURIComponent(
+          request.params.id
+        );
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/departments/${departmentId}`
+        );
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to load department:',
+        error
+      );
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Department data service is unavailable.'
+        });
+    }
+  }
+);
+
+app.post(
+  '/api/departments',
+
+  authenticateAccessToken,
+
+  requireAdmin,
+
+  async (request, response) => {
+
+    try {
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/departments`,
+          {
+            method: 'POST',
+
+            headers: {
+              'Content-Type':
+                'application/json'
+            },
+
+            body: JSON.stringify(
+              request.body
+            )
+          }
+        );
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to add department:',
+        error
+      );
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Department data service is unavailable.'
+        });
+    }
+  }
+);
+
+app.put(
+  '/api/departments/:id',
+
+  authenticateAccessToken,
+
+  requireAdmin,
+
+  async (request, response) => {
+
+    try {
+
+      const departmentId =
+        encodeURIComponent(
+          request.params.id
+        );
+
+      const department = {
+        ...request.body,
+        id: request.params.id
+      };
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/departments/${departmentId}`,
+          {
+            method: 'PUT',
+
+            headers: {
+              'Content-Type':
+                'application/json'
+            },
+
+            body: JSON.stringify(
+              department
+            )
+          }
+        );
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to update department:',
+        error
+      );
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Department data service is unavailable.'
+        });
+    }
+  }
+);
+
+app.delete(
+  '/api/departments/:id',
+
+  authenticateAccessToken,
+
+  requireAdmin,
+
+  async (request, response) => {
+
+    try {
+
+      const departmentId =
+        encodeURIComponent(
+          request.params.id
+        );
+
+      const upstreamResponse =
+        await fetch(
+          `${JSON_SERVER_URL}/departments/${departmentId}`,
+          {
+            method: 'DELETE'
+          }
+        );
+
+      return forwardJsonResponse(
+        upstreamResponse,
+        response
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Failed to delete department:',
+        error
+      );
+
+      return response
+        .status(502)
+        .json({
+          message:
+            'Department data service is unavailable.'
+        });
+    }
   }
 );

@@ -371,4 +371,16 @@ export class AuthService {
     );
   }
 
+  testAdminAccess():
+    Observable<{ message: string }> {
+
+    return this.http.delete<{
+      message: string
+    }>(
+      `${this.authUrl}/admin-test`
+    );
+
+  }
+
+
 }

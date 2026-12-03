@@ -2,16 +2,20 @@
 
     <h2>Employees</h2>
 
-    <button
-        mat-flat-button
-        color="primary"
-        (click)="addEmployee()">
+    @if (authService.isAdmin()) {
 
-        <mat-icon>add</mat-icon>
+        <button
+            mat-flat-button
+            color="primary"
+            (click)="addEmployee()">
 
-        Add Employee
+            <mat-icon>add</mat-icon>
 
-    </button>
+            Add Employee
+
+        </button>
+
+    }
 
 </div>
 
@@ -231,26 +235,30 @@
 
                 </button>
 
-                <button
-                    mat-icon-button
-                    color="accent"
-                    (click)="editEmployee(employee)"
-                    aria-label="Edit employee">
+                @if (authService.isAdmin()) {
 
-                    <mat-icon>edit</mat-icon>
+                    <button
+                        mat-icon-button
+                        color="accent"
+                        (click)="editEmployee(employee)"
+                        aria-label="Edit employee">
 
-                </button>
+                        <mat-icon>edit</mat-icon>
 
-                <button
-                    mat-icon-button
-                    color="warn"
-                    (click)="deleteEmployee(employee)"
-                    aria-label="Delete employee">
+                    </button>
 
-                    <mat-icon>delete</mat-icon>
+                    <button
+                        mat-icon-button
+                        color="warn"
+                        (click)="deleteEmployee(employee)"
+                        aria-label="Delete employee">
 
-                </button>
+                        <mat-icon>delete</mat-icon>
 
+                    </button>
+
+                }
+                
             </td>
 
         </ng-container>

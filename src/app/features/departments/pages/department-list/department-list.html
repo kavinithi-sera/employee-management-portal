@@ -2,16 +2,20 @@
 
   <h2>Departments</h2>
 
-  <button
-    mat-flat-button
-    color="primary"
-    (click)="addDepartment()">
+  @if (authService.isAdmin()) {
 
-    <mat-icon>add</mat-icon>
+    <button
+      mat-flat-button
+      color="primary"
+      (click)="addDepartment()">
 
-    Add Department
+      <mat-icon>add</mat-icon>
 
-  </button>
+      Add Department
+
+    </button>
+
+  }
 
 </div>
 
@@ -116,38 +120,44 @@
         mat-cell
         *matCellDef="let department">
 
-        <button
-          mat-icon-button
-          color="primary"
-          aria-label="Edit department"
-          (click)="editDepartment(department)">
+        @if (authService.isAdmin()) {
 
-          <mat-icon>edit</mat-icon>
+          <button
+            mat-icon-button
+            color="primary"
+            aria-label="Edit department"
+            (click)="editDepartment(department)">
 
-        </button>
+            <mat-icon>edit</mat-icon>
 
-        <button
-          mat-icon-button
-          color="warn"
-          aria-label="Delete department"
-          [disabled]="departmentBeingChecked() === department.id"
-          (click)="deleteDepartment(department)">
+          </button>
 
-          @if (departmentBeingChecked() === department.id) {
+          <button
+            mat-icon-button
+            color="warn"
+            aria-label="Delete department"
+            [disabled]="departmentBeingChecked() === department.id"
+            (click)="deleteDepartment(department)">
 
-            <mat-icon>
-              hourglass_empty
-            </mat-icon>
+            @if (departmentBeingChecked() === department.id) {
 
-          } @else {
+              <mat-icon>
+                hourglass_empty
+              </mat-icon>
 
-            <mat-icon>
-              delete
-            </mat-icon>
+            } @else {
 
-          }
+              <mat-icon>
+                delete
+              </mat-icon>
 
-        </button>
+            }
+
+          </button>
+
+        }
+
+        
 
       </td>
 

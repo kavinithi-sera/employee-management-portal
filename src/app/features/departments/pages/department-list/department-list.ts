@@ -1,4 +1,4 @@
-import { Component, OnInit, signal} from '@angular/core';
+import { Component, OnInit, signal, inject} from '@angular/core';
 
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
@@ -20,6 +20,8 @@ import { EmptyState } from '../../../../shared/components/empty-state/empty-stat
 import { EmployeeService } from '../../../employees/services/employee';
 
 import { finalize } from 'rxjs';
+
+import { AuthService } from '../../../auth/services/auth';
 
 @Component({
   selector: 'app-department-list',
@@ -43,6 +45,9 @@ export class DepartmentList implements OnInit {
   isLoading = signal(false);
 
   errorMessage = signal('');
+
+  readonly authService = inject(AuthService);
+
 
   displayedColumns: string[] = [
     'id',
