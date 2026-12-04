@@ -27,9 +27,6 @@ const JSON_SERVER_URL =
   'http://localhost:3000';
 
 
-/*
- * Stop startup if JWT secrets are missing.
- */
 if (
   !ACCESS_TOKEN_SECRET ||
   !REFRESH_TOKEN_SECRET
@@ -40,9 +37,6 @@ if (
 }
 
 
-/*
- * Allow Angular to call this backend.
- */
 app.use(
   cors({
     origin: FRONTEND_URL,
@@ -55,11 +49,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 
-/*
- * Temporary users for learning.
- *
- * Later these could come from SQL Server.
- */
+
 const users = [
   {
     id: 1,
@@ -89,23 +79,10 @@ const users = [
 ];
 
 
-/*
- * Active refresh sessions.
- *
- * This Map is fine for learning.
- *
- * It will be cleared whenever the
- * backend server restarts.
- */
 const refreshSessions =
   new Map();
 
 
-/*
- * Convert our internal user object into
- * a safe object that can be returned
- * to Angular.
- */
 function createSafeUser(user) {
 
   return {
@@ -118,11 +95,6 @@ function createSafeUser(user) {
 }
 
 
-/*
- * CREATE ACCESS TOKEN
- *
- * Short-lived JWT used for API requests.
- */
 function createAccessToken(user) {
 
   return jwt.sign(
@@ -143,12 +115,6 @@ function createAccessToken(user) {
 }
 
 
-/*
- * CREATE REFRESH TOKEN
- *
- * Longer-lived token used only for
- * obtaining new access tokens.
- */
 function createRefreshToken(user) {
 
   const tokenId =
@@ -173,9 +139,6 @@ function createRefreshToken(user) {
     );
 
 
-  /*
-   * Remember this refresh session.
-   */
   refreshSessions.set(
     tokenId,
     user.id
@@ -187,10 +150,6 @@ function createRefreshToken(user) {
 }
 
 
-/*
- * Store refresh token inside an
- * HttpOnly cookie.
- */
 function setRefreshCookie(
   response,
   refreshToken
@@ -202,38 +161,18 @@ function setRefreshCookie(
     refreshToken,
 
     {
-      /*
-       * Angular JavaScript cannot directly
-       * read the refresh token.
-       */
       httpOnly: true,
 
 
-      /*
-       * false only because localhost is HTTP.
-       *
-       * Production HTTPS:
-       * secure: true
-       */
       secure: false,
 
 
-      /*
-       * Adds protection against CSRF.
-       */
       sameSite: 'lax',
 
 
-      /*
-       * Only authentication routes need
-       * this cookie.
-       */
       path: '/api/auth',
 
 
-      /*
-       * 7 days
-       */
       maxAge:
         7 * 24 * 60 * 60 * 1000
     }
@@ -241,10 +180,6 @@ function setRefreshCookie(
 
 }
 
-
-/*
- * Remove refresh cookie.
- */
 function clearRefreshCookie(
   response
 ) {
@@ -265,14 +200,6 @@ function clearRefreshCookie(
 
 }
 
-
-/*
- * =====================================================
- * LOGIN
- * =====================================================
- *
- * POST /api/auth/login
- */
 app.post(
   '/api/auth/login',
 
@@ -352,11 +279,6 @@ app.post(
     }
 
 
-    /*
-     * Password correct.
-     *
-     * Create both tokens.
-     */
     const accessToken =
       createAccessToken(user);
 
@@ -365,21 +287,12 @@ app.post(
       createRefreshToken(user);
 
 
-    /*
-     * Refresh token goes into secure
-     * browser-managed cookie.
-     */
     setRefreshCookie(
       response,
       refreshToken
     );
 
 
-    /*
-     * Angular receives ONLY:
-     *
-     * access token + normal user info.
-     */
     return response
       .status(200)
       .json({
@@ -395,13 +308,6 @@ app.post(
 );
 
 
-/*
- * =====================================================
- * REFRESH
- * =====================================================
- *
- * POST /api/auth/refresh
- */
 app.post(
   '/api/auth/refresh',
 
@@ -431,9 +337,6 @@ app.post(
 
     try {
 
-      /*
-       * Validate refresh JWT.
-       */
       const payload =
         jwt.verify(
 
@@ -456,10 +359,6 @@ app.post(
       }
 
 
-      /*
-       * Make sure this refresh session
-       * still exists on the server.
-       */
       const storedUserId =
         refreshSessions.get(
           payload.jti
@@ -494,34 +393,19 @@ app.post(
       }
 
 
-      /*
-       * REFRESH TOKEN ROTATION
-       *
-       * Kill old refresh token.
-       */
       refreshSessions.delete(
         payload.jti
       );
 
 
-      /*
-       * Generate a completely new
-       * refresh token.
-       */
       const newRefreshToken =
         createRefreshToken(user);
 
 
-      /*
-       * Generate new access JWT.
-       */
       const newAccessToken =
         createAccessToken(user);
 
 
-      /*
-       * Replace old refresh cookie.
-       */
       setRefreshCookie(
 
         response,
@@ -530,10 +414,6 @@ app.post(
 
       );
 
-
-      /*
-       * Give Angular the new access token.
-       */
       return response
         .status(200)
         .json({
@@ -550,11 +430,6 @@ app.post(
 
     catch (error) {
 
-      /*
-       * Refresh token invalid/expired.
-       *
-       * Remove its cookie.
-       */
       clearRefreshCookie(
         response
       );
@@ -575,13 +450,7 @@ app.post(
 );
 
 
-/*
- * =====================================================
- * LOGOUT
- * =====================================================
- *
- * POST /api/auth/logout
- */
+
 app.post(
   '/api/auth/logout',
 
@@ -624,11 +493,7 @@ app.post(
 
       catch {
 
-        /*
-         * Ignore.
-         *
-         * We still want to clear the cookie.
-         */
+
       }
 
     }
@@ -646,14 +511,6 @@ app.post(
   }
 );
 
-
-/*
- * =====================================================
- * PROTECTED TEST ENDPOINT
- * =====================================================
- *
- * GET /api/auth/profile
- */
 app.get(
   '/api/auth/profile',
 
@@ -704,12 +561,6 @@ app.get(
   }
 );
 
-
-/*
- * =====================================================
- * JWT VALIDATION MIDDLEWARE
- * =====================================================
- */
 function authenticateAccessToken(
   request,
   response,
@@ -815,13 +666,6 @@ function requireAdmin(
   next
 ) {
 
-  /*
-   * authenticateAccessToken() already
-   * placed the JWT payload here:
-   *
-   * request.user
-   */
-
   if (
     request.user.role !== 'Admin'
   ) {
@@ -839,13 +683,6 @@ function requireAdmin(
 }
 
 
-/*
- * =====================================================
- * HEALTH CHECK
- * =====================================================
- *
- * GET /api/health
- */
 app.get(
   '/api/health',
 
@@ -866,12 +703,6 @@ app.get(
   }
 );
 
-
-/*
- * =====================================================
- * START SERVER
- * =====================================================
- */
 app.listen(
   PORT,
 

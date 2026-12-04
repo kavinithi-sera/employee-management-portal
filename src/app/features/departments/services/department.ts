@@ -20,17 +20,7 @@ import {
 })
 export class DepartmentService {
 
-  /*
-   * No longer call json-server directly.
-   *
-   * Angular
-   *   ↓
-   * /api/departments
-   *   ↓
-   * Node RBAC backend
-   *   ↓
-   * json-server
-   */
+
   private readonly apiUrl =
     '/api/departments';
 

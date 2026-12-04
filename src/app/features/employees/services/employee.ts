@@ -23,17 +23,6 @@ import {
 })
 export class EmployeeService {
 
-  /*
-   * Requests now go through:
-   *
-   * Angular proxy
-   *      ↓
-   * Node backend :3001
-   *      ↓
-   * JWT and Admin checks
-   *      ↓
-   * json-server :3000
-   */
   private readonly apiUrl =
     '/api/employees';
 
